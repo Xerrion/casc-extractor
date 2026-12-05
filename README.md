@@ -69,6 +69,30 @@ casc-extractor info "E:\World of Warcraft" -p wow
 casc-extractor get 136235 -i "E:\World of Warcraft" -o icon.blp -p wow
 ```
 
+### CLI options and output
+
+Use `casc-extractor <command> --help` for the full option list. The install path is positional for `info`, `list`, and `extract`; `get` uses `-i, --input`. All default to the current directory. Use `-v` or `-vv` for more detailed logs.
+
+- `info` without `-p` discovers products from `.build.info` without opening the CASC archives. Add `-p` to show the selected build, root format and entry counts.
+- `list` prints a tab-separated FileDataID and path, followed by a total. Use `--filter` to match known paths; without a filter, entries absent from the listfile are shown as `unknown`.
+- `get` accepts a numeric FileDataID or a case-insensitive listfile path. It writes one file to the required `-o, --output` path.
+- `extract` requires an output directory. It supports `-j, --threads`, `--filter`, `--verify` (check output against the content key) and `--skip-encrypted`. Unnamed files go under `unknown/<FileDataID>.dat`. By default it writes `.casc-meta/index.jsonl`, `.casc-meta/index.csv`, and `.casc-meta/summary.json`. `--no-metadata` disables those reports; the console counters are not populated in that mode.
+- `-l, --locale` applies to `get`, `list` and `extract`. It defaults to `enUS` and accepts `all` or a numeric mask (for example `0x2`). `all` still returns at most one matching entry per FileDataID.
+- `--listfile <PATH>` uses a local `FileDataID;Path` listfile instead of downloading one. Use it for offline operation or to resolve paths missing from the community listfile. `--keyfile <PATH>` loads additional TACT keys for encrypted data.
+
+Extract by path from a WoW Forever install using a local listfile:
+
+```sh
+casc-extractor get "interface/icons/inv_misc_questionmark.blp" \
+    -i "E:\World of Warcraft" -o icon.blp -p wowf --listfile listfile.csv
+```
+
+### Current CLI limitations
+
+- There is no `get` by CKey or EKey. For CKey reads, use the library’s `CascStorage::read_by_ckey`.
+- `info` and `list` do not have a JSON output option. The JSONL and CSV metadata files come from `extract`.
+- The CLI reads locally installed CASC archives. It does not retrieve missing archive data from Blizzard’s CDN; the automatic download is for the community listfile only.
+
 ## Library Usage
 
 ```rust
