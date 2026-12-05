@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [0.2.2]
 
+### Features
+
+- Document WoW Forever product selection (`wowf`) and add the `forever` alias to the CLI and library.
+
 ### Bug Fixes
 
 - Strip CASC archive entry headers before decoding files read by content key or FileDataID.

@@ -34,7 +34,8 @@ use super::metadata::{ExtractionStats, MetadataEntry, MetadataWriter};
 pub struct OpenConfig {
     /// Path to the WoW install directory (the folder containing `.build.info`).
     pub install_dir: PathBuf,
-    /// Filter by product name (e.g. "wow", "wow_classic").
+    /// Filter by `.build.info` product code (e.g. `wow`, `wow_classic`, `wowf`).
+    /// `forever` is an alias for `wowf`.
     pub product: Option<String>,
     /// Optional custom keyfile path.
     pub keyfile: Option<PathBuf>,
@@ -233,10 +234,17 @@ fn select_build_info(entries: &[BuildInfo], product: Option<&str>) -> Result<Bui
     }
 
     let selected = match product {
-        Some(p) => entries
-            .iter()
-            .find(|e| e.active && e.product == p)
-            .or_else(|| entries.iter().find(|e| e.product == p)),
+        Some(p) => {
+            let code = if p.eq_ignore_ascii_case("forever") {
+                "wowf"
+            } else {
+                p
+            };
+            entries
+                .iter()
+                .find(|e| e.active && e.product == code)
+                .or_else(|| entries.iter().find(|e| e.product == code))
+        }
         None => {
             if entries.len() == 1 {
                 Some(&entries[0])
@@ -800,6 +808,31 @@ mod tests {
         let selected = select_build_info(&entries, Some("wow_classic")).unwrap();
         assert_eq!(selected.product, "wow_classic");
         assert_eq!(selected.build_key, "xyz");
+    }
+
+    #[test]
+    fn select_forever_by_product_code_or_name_in_mixed_install() {
+        let entries = parse_build_info(concat!(
+            "Product!STRING:0|Active!DEC:1|Version!STRING:0|Build Key!HEX:16\n",
+            "wow|1|12.0.1.66192|retail\n",
+            "wow_anniversary|1|2.5.5.70000|anniversary\n",
+            "wowf|0|1.60.1.71139|old_forever\n",
+            "wowf|1|1.60.1.71309|active_forever\n",
+        ))
+        .unwrap();
+
+        for product in ["wowf", "forever", "Forever"] {
+            let selected = select_build_info(&entries, Some(product)).unwrap();
+            assert_eq!(selected.product, "wowf");
+            assert_eq!(selected.build_key, "active_forever");
+        }
+        assert_eq!(select_build_info(&entries, None).unwrap().product, "wow");
+        assert_eq!(
+            select_build_info(&entries, Some("wow_anniversary"))
+                .unwrap()
+                .product,
+            "wow_anniversary"
+        );
     }
 
     #[test]

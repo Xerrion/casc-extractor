@@ -18,7 +18,7 @@ A pure Rust CLI tool and library for reading World of Warcraft CASC (Content Add
 - **Metadata indexing** - generates JSONL and CSV metadata indexes during extraction
 - **Glob filtering** - extract or list only files matching a glob pattern
 - **Listfile integration** - automatic community listfile download for FDID-to-path mapping
-- **Multi-product support** - works with retail, classic, and anniversary WoW installations
+- **Multi-product support** - select Retail, Classic, Anniversary, or WoW Forever storage
 
 ## Installation
 
@@ -104,12 +104,17 @@ for (fdid, path) in &files {
 | Classic           | `wow_classic`       | Current classic expansion        |
 | Classic Era       | `wow_classic_era`   | Vanilla Classic (1.x)            |
 | Anniversary       | `wow_anniversary`   | 20th Anniversary edition         |
+| WoW Forever       | `wowf`              | Also accepts `forever`           |
 | Retail PTR        | `wowt`              | Public Test Realm                |
 | Classic PTR       | `wow_classic_ptr`   | Classic PTR                      |
 
 Any product present in `.build.info` is supported. Use `casc-extractor info <path>` to list installed products.
 
-Pass the product flag with `-p` on the CLI, or set it via `OpenConfig::product` in the library.
+Pass the product flag with `-p` on the CLI, or set it via `OpenConfig::product` in the library. For WoW Forever, use `-p wowf` (or `-p forever`) and point to the installation root containing `.build.info` and `Data`, not the `_forever_` client directory:
+
+```sh
+casc-extractor info "E:\World of Warcraft" -p wowf
+```
 
 ## Building from Source
 
