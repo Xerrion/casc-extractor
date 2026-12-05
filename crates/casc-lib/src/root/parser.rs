@@ -87,12 +87,26 @@ impl RootFile {
         })
     }
 
-    /// Find the first entry for a FileDataID that matches the given locale filter.
+    /// Find the entry for a FileDataID that matches the given locale filter.
+    ///
+    /// A file can have several entries for the same locale, for example a
+    /// regular one and a censored [`LOW_VIOLENCE`](ContentFlags::LOW_VIOLENCE)
+    /// one, in either order. The first matching entry without the
+    /// low-violence flag is returned; a low-violence entry is returned only
+    /// when there is no other match.
     pub fn find_by_fdid(&self, fdid: u32, locale: LocaleFlags) -> Option<&RootEntry> {
-        self.entries
+        let mut matching = self
+            .entries
             .get(&fdid)?
             .iter()
-            .find(|e| e.locale_flags.matches(locale))
+            .filter(|e| e.locale_flags.matches(locale));
+        let first = matching.next()?;
+        if !first.content_flags.has(ContentFlags::LOW_VIOLENCE) {
+            return Some(first);
+        }
+        matching
+            .find(|e| !e.content_flags.has(ContentFlags::LOW_VIOLENCE))
+            .or(Some(first))
     }
 
     /// Iterate all (FileDataID, entry) pairs.
@@ -443,6 +457,45 @@ mod tests {
 
         let de = root.find_by_fdid(100, LocaleFlags::DE_DE).unwrap();
         assert_eq!(de.ckey, [0x02; 16]);
+    }
+
+    #[test]
+    fn find_by_fdid_prefers_regular_over_low_violence_listed_first() {
+        let blocks = vec![
+            (0x8u32 | 0x80, 0x2u32, vec![(300i32, [0x01; 16], Some(0))]), // LowViolence, enUS
+            (0x8u32, 0x2u32, vec![(300i32, [0x02; 16], Some(0))]),        // regular, enUS
+        ];
+        let data = build_root_v1(&blocks);
+        let root = RootFile::parse(&data).unwrap();
+
+        let entry = root.find_by_fdid(300, LocaleFlags::EN_US).unwrap();
+        assert_eq!(entry.ckey, [0x02; 16]);
+    }
+
+    #[test]
+    fn find_by_fdid_keeps_regular_entry_listed_first() {
+        let blocks = vec![
+            (0x8u32, 0x2u32, vec![(300i32, [0x01; 16], Some(0))]), // regular, enUS
+            (0x8u32 | 0x80, 0x2u32, vec![(300i32, [0x02; 16], Some(0))]), // LowViolence, enUS
+        ];
+        let data = build_root_v1(&blocks);
+        let root = RootFile::parse(&data).unwrap();
+
+        let entry = root.find_by_fdid(300, LocaleFlags::EN_US).unwrap();
+        assert_eq!(entry.ckey, [0x01; 16]);
+    }
+
+    #[test]
+    fn find_by_fdid_falls_back_to_low_violence_when_only_match() {
+        let blocks = vec![
+            (0x8u32 | 0x80, 0x2u32, vec![(300i32, [0x01; 16], Some(0))]), // LowViolence, enUS
+            (0x8u32, 0x20u32, vec![(300i32, [0x02; 16], Some(0))]),       // regular, deDE
+        ];
+        let data = build_root_v1(&blocks);
+        let root = RootFile::parse(&data).unwrap();
+
+        let entry = root.find_by_fdid(300, LocaleFlags::EN_US).unwrap();
+        assert_eq!(entry.ckey, [0x01; 16]);
     }
 
     #[test]

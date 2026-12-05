@@ -49,7 +49,11 @@ pub fn download_listfile(output_dir: &Path) -> Result<PathBuf> {
                 "Primary listfile URL failed, trying fallback: {}",
                 LISTFILE_URL_FALLBACK,
             );
-            reqwest::blocking::get(LISTFILE_URL_FALLBACK)?.text()?
+            // Without the status check an error page (404, 429, 5xx) would be
+            // written and cached as the listfile.
+            reqwest::blocking::get(LISTFILE_URL_FALLBACK)?
+                .error_for_status()?
+                .text()?
         }
     };
 
