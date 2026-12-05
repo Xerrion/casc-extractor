@@ -83,18 +83,36 @@ pub fn parse_idx_header(data: &[u8]) -> Result<(IndexSpec, u32)> {
         key_len: data[0x0E],
         offset_bits: data[0x0F],
     };
+    spec.validate()?;
 
     let entries_size = read_le_u32(&data[0x20..0x24]);
 
     Ok((spec, entries_size))
 }
 
+impl IndexSpec {
+    /// Check that the field sizes are ones [`parse_idx_entries`] can read:
+    /// a 4-byte size, a 5-byte offset, a 9-byte key, and an offset split
+    /// that leaves at least one bit for the byte offset.
+    fn validate(&self) -> Result<()> {
+        if self.size_len != 4
+            || self.offset_len != 5
+            || self.key_len != 9
+            || !(1..=40).contains(&self.offset_bits)
+        {
+            return Err(CascError::InvalidFormat(format!(
+                "unsupported idx field sizes: size_len {}, offset_len {}, key_len {}, offset_bits {}",
+                self.size_len, self.offset_len, self.key_len, self.offset_bits
+            )));
+        }
+        Ok(())
+    }
+}
+
 /// Parse the raw entry bytes according to `spec`. Returns all entries found.
 pub fn parse_idx_entries(data: &[u8], spec: &IndexSpec) -> Result<Vec<IndexEntry>> {
+    spec.validate()?;
     let entry_len = (spec.key_len as usize) + (spec.offset_len as usize) + (spec.size_len as usize);
-    if entry_len == 0 {
-        return Err(CascError::InvalidFormat("idx entry length is 0".into()));
-    }
 
     let count = data.len() / entry_len;
     let mut entries = Vec::with_capacity(count);
@@ -143,8 +161,10 @@ pub fn parse_idx_filename(name: &str) -> Option<(u8, u32)> {
     if stem.len() != 10 {
         return None;
     }
-    let bucket = u8::from_str_radix(&stem[0..2], 16).ok()?;
-    let version = u32::from_str_radix(&stem[2..10], 16).ok()?;
+    // `get` instead of indexing: a non-ASCII name can have 10 bytes with a
+    // character spanning byte 2, and slicing there would panic.
+    let bucket = u8::from_str_radix(stem.get(0..2)?, 16).ok()?;
+    let version = u32::from_str_radix(stem.get(2..10)?, 16).ok()?;
     if bucket > 0x0F {
         return None;
     }
@@ -290,6 +310,55 @@ mod tests {
         assert_eq!(entries_size, 36);
     }
 
+    fn valid_idx_header() -> [u8; 0x28] {
+        let mut header = [0u8; 0x28];
+        header[0x08..0x0A].copy_from_slice(&7u16.to_le_bytes());
+        header[0x0C] = 4;
+        header[0x0D] = 5;
+        header[0x0E] = 9;
+        header[0x0F] = 30;
+        header
+    }
+
+    #[test]
+    fn parse_idx_header_rejects_unsupported_field_sizes() {
+        // (byte offset, bad value) for size_len, offset_len, key_len, offset_bits
+        let cases = [
+            (0x0C, 0u8),
+            (0x0C, 3),
+            (0x0C, 8),
+            (0x0D, 0),
+            (0x0D, 4),
+            (0x0D, 6),
+            (0x0E, 0),
+            (0x0E, 8),
+            (0x0E, 16),
+            (0x0F, 0),
+            (0x0F, 41),
+            (0x0F, 64),
+            (0x0F, 255),
+        ];
+        for (at, value) in cases {
+            let mut header = valid_idx_header();
+            header[at] = value;
+            assert!(
+                parse_idx_header(&header).is_err(),
+                "byte 0x{at:02X} = {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_idx_entries_rejects_unsupported_spec() {
+        let spec = IndexSpec {
+            size_len: 2,
+            offset_len: 1,
+            key_len: 9,
+            offset_bits: 64,
+        };
+        assert!(parse_idx_entries(&[0u8; 36], &spec).is_err());
+    }
+
     #[test]
     fn parse_idx_entries_single_entry() {
         let spec = IndexSpec {
@@ -350,6 +419,14 @@ mod tests {
         assert_eq!(parse_idx_filename("0f00000219.idx"), Some((0x0F, 0x219)));
         assert_eq!(parse_idx_filename("0500000003.idx"), Some((0x05, 3)));
         assert_eq!(parse_idx_filename("invalid.idx"), None);
+    }
+
+    #[test]
+    fn idx_filename_parsing_rejects_short_and_non_ascii_names() {
+        assert_eq!(parse_idx_filename(".idx"), None);
+        assert_eq!(parse_idx_filename("0.idx"), None);
+        // 10 bytes, but 'é' spans bytes 1..3, so byte 2 is not a char boundary.
+        assert_eq!(parse_idx_filename("0é0000000.idx"), None);
     }
 
     #[test]

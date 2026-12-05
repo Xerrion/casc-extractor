@@ -13,7 +13,9 @@ use rayon::prelude::*;
 
 use crate::blte::decoder::decode_blte_with_keys;
 use crate::blte::encryption::TactKeyStore;
-use crate::config::build_config::{BuildConfig, config_path, parse_build_config};
+use crate::config::build_config::{
+    BuildConfig, config_path, is_valid_config_hash, parse_build_config,
+};
 use crate::config::build_info::{BuildInfo, list_products, parse_build_info};
 use crate::encoding::parser::EncodingFile;
 use crate::error::{CascError, Result};
@@ -114,6 +116,12 @@ impl CascStorage {
 
         // 3. Read build config
         let data_dir = config.install_dir.join("Data");
+        if !is_valid_config_hash(&build_info.build_key) {
+            return Err(CascError::InvalidFormat(format!(
+                "build key in .build.info is not a 32-character hex hash: {:?}",
+                build_info.build_key
+            )));
+        }
         let config_rel = config_path(&build_info.build_key);
         let config_file = data_dir.join(&config_rel);
         let config_content = std::fs::read_to_string(&config_file)?;
@@ -390,17 +398,16 @@ pub fn extract_all(
     config: &ExtractionConfig,
     progress_cb: Option<&(dyn Fn(u64, u64) + Sync)>,
 ) -> Result<ExtractionStats> {
-    // 1. Collect entries: iterate root, filter by locale
+    // 1-2. Collect one entry per FDID for the locale, chosen by find_by_fdid
+    // so batch extraction picks the same variant as read_by_fdid.
     let locale_filter = LocaleFlags(config.locale);
+    let mut seen = std::collections::HashSet::new();
     let mut entries: Vec<(u32, &RootEntry)> = storage
         .root
         .iter_all()
-        .filter(|(_, entry)| entry.locale_flags.matches(locale_filter))
+        .filter(|(fdid, _)| seen.insert(*fdid))
+        .filter_map(|(fdid, _)| Some((fdid, storage.root.find_by_fdid(fdid, locale_filter)?)))
         .collect();
-
-    // 2. Deduplicate by FDID (keep first matching entry per FDID)
-    let mut seen = std::collections::HashSet::new();
-    entries.retain(|(fdid, _)| seen.insert(*fdid));
 
     // 3. Apply glob filter if present
     if let Some(ref pattern) = config.filter {
