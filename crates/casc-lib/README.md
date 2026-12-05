@@ -13,7 +13,7 @@ This crate implements the full CASC extraction pipeline - from parsing `.build.i
 - Parallel extraction with rayon
 - JSONL/CSV metadata index generation
 - Community listfile integration (FDID-to-path mapping)
-- Supports retail, classic, and anniversary WoW installations
+- Product selection for Retail, Classic, Anniversary, and WoW Forever
 
 ## Usage
 
@@ -41,6 +41,8 @@ let storage = CascStorage::open(&config)?;
 let data = storage.read_by_fdid(136235, LocaleFlags::EN_US)?;
 println!("Read {} bytes", data.len());
 ```
+
+For WoW Forever, set `product` to `Some("wowf".into())` (or use the `forever` alias). Point `install_dir` to the installation root containing `.build.info` and `Data`.
 
 ### Iterate root entries
 

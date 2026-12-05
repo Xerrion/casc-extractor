@@ -27,7 +27,7 @@ pub struct CascArgs {
     #[arg(default_value = ".")]
     pub input: PathBuf,
 
-    /// Product to extract (e.g. wow, wow_classic, wow_classic_era, wow_anniversary)
+    /// Product code to extract (e.g. wow, wow_classic, wowf; forever aliases wowf)
     #[arg(short = 'p', long)]
     pub product: Option<String>,
 
@@ -106,7 +106,7 @@ pub enum Commands {
         #[arg(short = 'o', long)]
         output: PathBuf,
 
-        /// Product to extract (e.g. wow, wow_classic, wow_classic_era, wow_anniversary)
+        /// Product code to extract (e.g. wow, wow_classic, wowf; forever aliases wowf)
         #[arg(short = 'p', long)]
         product: Option<String>,
 
