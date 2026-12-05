@@ -99,8 +99,21 @@ pub fn parse_build_config(content: &str) -> Result<BuildConfig> {
 /// Convert a config hash to a CDN-style file path.
 ///
 /// `"13e1eb56..."` becomes `"config/13/e1/13e1eb56..."`
+///
+/// # Panics
+///
+/// Panics if `hash` is shorter than 4 bytes or has a non-ASCII character in
+/// its first 4 bytes. Check it with [`is_valid_config_hash`] first when it
+/// comes from untrusted input.
 pub fn config_path(hash: &str) -> String {
     format!("config/{}/{}/{}", &hash[..2], &hash[2..4], hash)
+}
+
+/// Whether `hash` is a 32-character hex MD5 key, the form [`config_path`]
+/// expects. Rejecting anything else also keeps path separators and `..` out
+/// of the resulting path.
+pub fn is_valid_config_hash(hash: &str) -> bool {
+    hash.len() == 32 && hash.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 #[cfg(test)]
@@ -152,6 +165,28 @@ mod tests {
         let data = "\n\nroot = abc123\n\n";
         let config = parse_build_config(data).unwrap();
         assert_eq!(config.root_ckey, "abc123");
+    }
+
+    #[test]
+    fn valid_config_hash() {
+        assert!(is_valid_config_hash("13e1eb56839dfaf734d7fab21b0c8ea4"));
+        assert!(is_valid_config_hash("13E1EB56839DFAF734D7FAB21B0C8EA4"));
+    }
+
+    #[test]
+    fn invalid_config_hashes() {
+        for hash in [
+            "",
+            "a",
+            "abc",
+            "13e1eb56839dfaf734d7fab21b0c8ea",   // 31 chars
+            "13e1eb56839dfaf734d7fab21b0c8ea4a", // 33 chars
+            "13e1eb56839dfaf734d7fab21b0c8eag",  // non-hex
+            "../../../../../../../../etc/pass",  // 32 chars, path traversal
+            "é3e1eb56839dfaf734d7fab21b0c8ea",   // 32 bytes, non-ASCII
+        ] {
+            assert!(!is_valid_config_hash(hash), "{hash:?}");
+        }
     }
 
     #[test]

@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Strip CASC archive entry headers before decoding files read by content key or FileDataID.
 - `RootFile::find_by_fdid` prefers the regular entry over a `LOW_VIOLENCE` one for the same locale, so `read_by_fdid` no longer returns censored variants (#13).
+- `CascStorage::open` returns an error instead of panicking on encoding hash sizes other than 16, unsupported `.idx` field sizes, non-ASCII `.idx` file names, and a build key in `.build.info` that is not a 32-character hex hash (#13).
 
 ### Miscellaneous
 

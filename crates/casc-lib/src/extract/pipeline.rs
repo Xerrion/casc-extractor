@@ -13,7 +13,9 @@ use rayon::prelude::*;
 
 use crate::blte::decoder::decode_blte_with_keys;
 use crate::blte::encryption::TactKeyStore;
-use crate::config::build_config::{BuildConfig, config_path, parse_build_config};
+use crate::config::build_config::{
+    BuildConfig, config_path, is_valid_config_hash, parse_build_config,
+};
 use crate::config::build_info::{BuildInfo, list_products, parse_build_info};
 use crate::encoding::parser::EncodingFile;
 use crate::error::{CascError, Result};
@@ -114,6 +116,12 @@ impl CascStorage {
 
         // 3. Read build config
         let data_dir = config.install_dir.join("Data");
+        if !is_valid_config_hash(&build_info.build_key) {
+            return Err(CascError::InvalidFormat(format!(
+                "build key in .build.info is not a 32-character hex hash: {:?}",
+                build_info.build_key
+            )));
+        }
         let config_rel = config_path(&build_info.build_key);
         let config_file = data_dir.join(&config_rel);
         let config_content = std::fs::read_to_string(&config_file)?;

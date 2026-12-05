@@ -98,6 +98,14 @@ impl EncodingFile {
             )));
         }
 
+        // Keys are stored as `[u8; 16]`, so any other declared size cannot be read.
+        if hash_size_ckey != 16 || hash_size_ekey != 16 {
+            return Err(CascError::InvalidFormat(format!(
+                "encoding hash sizes must be 16, got ckey {} and ekey {}",
+                hash_size_ckey, hash_size_ekey
+            )));
+        }
+
         let header = EncodingHeader {
             version,
             hash_size_ckey,
@@ -307,6 +315,35 @@ mod tests {
         data[0] = b'X';
         data[1] = b'X';
         assert!(EncodingFile::parse(&data).is_err());
+    }
+
+    #[test]
+    fn parse_encoding_rejects_ckey_hash_size_other_than_16() {
+        for size in [0u8, 9, 17, 255] {
+            let mut data = build_encoding_file(&[([0x01; 16], [0x02; 16], 1)]);
+            data[0x03] = size;
+            assert!(EncodingFile::parse(&data).is_err(), "ckey size {size}");
+        }
+    }
+
+    #[test]
+    fn parse_encoding_rejects_ekey_hash_size_other_than_16() {
+        for size in [0u8, 9, 17, 255] {
+            let mut data = build_encoding_file(&[([0x01; 16], [0x02; 16], 1)]);
+            data[0x04] = size;
+            assert!(EncodingFile::parse(&data).is_err(), "ekey size {size}");
+        }
+    }
+
+    #[test]
+    fn parse_encoding_truncated_last_page_errors() {
+        let data = build_encoding_file(&[([0x01; 16], [0x02; 16], 1)]);
+        for cut in [1, 10, 4096] {
+            assert!(
+                EncodingFile::parse(&data[..data.len() - cut]).is_err(),
+                "cut {cut}"
+            );
+        }
     }
 
     #[test]
