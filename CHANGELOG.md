@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Bug Fixes
 
 - Strip CASC archive entry headers before decoding files read by content key or FileDataID.
+- `RootFile::find_by_fdid` prefers the regular entry over a `LOW_VIOLENCE` one for the same locale, so `read_by_fdid` no longer returns censored variants (#13).
 
 ### Miscellaneous
 
