@@ -10,37 +10,65 @@ permissions:
 jobs:
   prepare:
     name: Prepare release PR
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Calculate next version
-        id: version
-        run: |
-          pip install git-cliff || true
-          VERSION=$(git cliff --bumped-version 2>/dev/null || echo "")
-          if [ -z "$VERSION" ]; then
-            echo "No conventional commits found since last tag. Nothing to release."
-            exit 1
-          fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Next version: $VERSION"
+      - uses: dtolnay/rust-toolchain@stable
 
-      - name: Generate changelog
+      - name: Generate the next release section
+        id: cliff
         uses: orhun/git-cliff-action@v4
         with:
+          version: v2.14.2
           config: cliff.toml
-          args: --bump
+          args: --offline --unreleased --bump --strip all
         env:
-          OUTPUT: CHANGELOG.md
-          GITHUB_REPO: ${{ github.repository }}
+          OUTPUT: ${{ runner.temp }}/casc-release-notes.md
+
+      - name: Validate version and update changelog
+        id: version
+        env:
+          NEXT_VERSION: ${{ steps.cliff.outputs.version }}
+          NOTES_PATH: ${{ steps.cliff.outputs.changelog }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$NEXT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+            git show-ref --verify --quiet "refs/tags/$NEXT_VERSION"; then
+            echo "No unreleased version to publish."
+            exit 0
+          fi
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+
+          path = Path("CHANGELOG.md")
+          text = path.read_text()
+          notes = Path(os.environ["NOTES_PATH"]).read_text().strip()
+          assert notes.startswith(f'## [{os.environ["NEXT_VERSION"]}]'), "Unexpected release notes"
+          marker = "## [Unreleased]"
+          if marker in text:
+              head, remainder = text.split(marker, 1)
+              pending, sep, history = remainder.partition("\n## [")
+              assert not pending.strip(), "Move hand-written Unreleased entries into the release manually"
+              text = head + marker + "\n\n" + notes + "\n\n" + (sep.lstrip("\n") + history)
+          else:
+              split = text.index("\n## [")
+              text = text[:split] + "\n" + notes + "\n" + text[split:]
+          path.write_text(text)
+          PYTHON
+          echo "version=$NEXT_VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Update crate versions
+        if: steps.version.outputs.version != ''
+        env:
+          NEXT_VERSION: ${{ steps.version.outputs.version }}
         run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          CARGO_VERSION="$VERSION"
+          set -euo pipefail
+          CARGO_VERSION="$NEXT_VERSION"
           echo "Setting version to $CARGO_VERSION"
 
           # Update casc-lib version
@@ -51,9 +79,10 @@ jobs:
           sed -i "s/casc-lib = { path = \"..\/casc-lib\", version = \"[^\"]*\"/casc-lib = { path = \"..\/casc-lib\", version = \"$CARGO_VERSION\"/" crates/casc-cli/Cargo.toml
 
           # Update Cargo.lock
-          cargo check --workspace 2>/dev/null || true
+          cargo check --workspace
 
       - name: Create pull request
+        if: steps.version.outputs.version != ''
         uses: peter-evans/create-pull-request@v7
         with:
           commit-message: "chore(release): ${{ steps.version.outputs.version }}"

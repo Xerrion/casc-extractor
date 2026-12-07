@@ -15,7 +15,7 @@ body = """
     {% for commit in commits %}
         - {% if commit.scope %}*({{ commit.scope }})* {% endif %}\
             {% if commit.breaking %}[**breaking**] {% endif %}\
-            {{ commit.message | upper_first }}\
+            {{ commit.message | upper_first }}{% for footer in commit.footers | default(value=[]) %}{% if footer.token | lower == "release-credit" or footer.token | lower == "co-authored-by" %} (thanks to {{ footer.value | split(pat=" <") | first | trim }}){% endif %}{% endfor %}\
     {% endfor %}
 {% endfor %}\n
 """
@@ -29,6 +29,10 @@ tag_pattern = "[0-9].*"
 conventional_commits = true
 filter_unconventional = true
 split_commits = false
+# The original integration was squash-merged before release credit was configured.
+commit_preprocessors = [
+    { pattern = '^fix: integrate morkro’s CASC fixes from #14 [(]#16[)]$', replace = "$0\n\nRelease-credit: Moritz Kröger (@morkro)" },
+]
 commit_parsers = [
     { message = "^feat", group = "Features" },
     { message = "^fix", group = "Bug Fixes" },
@@ -37,6 +41,7 @@ commit_parsers = [
     { message = "^refactor", group = "Refactor" },
     { message = "^style", group = "Styling" },
     { message = "^test", group = "Testing" },
+    { message = "^chore\\(release\\):", skip = true },
     { message = "^chore|^ci", group = "Miscellaneous" },
     { message = "^revert", group = "Revert" },
 ]
@@ -46,7 +51,3 @@ sort_commits = "oldest"
 
 [bump]
 initial_tag = "0.1.0"
-
-[remote.github]
-owner = "Xerrion"
-repo = "casc-extractor"

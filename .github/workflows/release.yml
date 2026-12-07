@@ -25,9 +25,15 @@ jobs:
           fetch-depth: 0
       - name: Extract version from branch
         id: extract
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
-          BRANCH="${{ github.event.pull_request.head.ref }}"
+          set -euo pipefail
           VERSION="${BRANCH#release/}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release version: $VERSION" >&2
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Releasing $VERSION"
       - name: Create and push tag
@@ -86,6 +92,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ needs.tag.outputs.version }}
           fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
@@ -94,8 +101,9 @@ jobs:
       - uses: orhun/git-cliff-action@v4
         id: changelog
         with:
+          version: v2.14.2
           config: cliff.toml
-          args: --latest --strip header
+          args: --offline --current --strip all
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ needs.tag.outputs.version }}

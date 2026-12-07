@@ -163,3 +163,13 @@ casc-extractor/
 ## License
 
 Licensed under the [MIT License](LICENSE).
+
+## Release preparation
+
+Release notes are generated from [Conventional Commits](https://www.conventionalcommits.org/) with git-cliff. To preview locally after fetching tags:
+
+```sh
+git cliff --offline --unreleased --bump --strip all
+```
+
+Run **Prepare Release** from `master` to open a version-bump PR. Review the changelog and CI before merging; if GitHub requires approval for the bot-triggered checks, approve them in the PR. Merging tags the release, builds the Windows and Linux binaries, and publishes both crates. Add a `Release-credit: Name (@handle)` commit footer to credit an original contributor in the generated notes. Standard `Co-authored-by` footers also render the name without the email address.
