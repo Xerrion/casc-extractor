@@ -23,6 +23,9 @@ Thanks to [Moritz Kröger (@morkro)](https://github.com/morkro) for implementing
 ### Bug Fixes
 
 - Strip CASC archive entry headers before decoding files read by content key or FileDataID.
+- `RootFile::find_by_fdid` prefers the regular entry over a `LOW_VIOLENCE` one for the same locale, so `read_by_fdid` and `extract_all` no longer return censored variants (#13).
+- `CascStorage::open` returns an error instead of panicking on encoding hash sizes other than 16, unsupported `.idx` field sizes, non-ASCII `.idx` file names, and a build key in `.build.info` that is not a 32-character hex hash (#13).
+- The listfile download checks the HTTP status of the wago.tools fallback, so an error response is no longer written and cached as the listfile (#13).
 
 ### Miscellaneous
 
